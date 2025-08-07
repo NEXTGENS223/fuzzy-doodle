@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Menú Digital - Tu Restaurante</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Playfair+Display:wght@400;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+  <style id="app-style">
+    body {
+      font-family: 'Poppins', sans-serif;
+      scroll-behavior: smooth;
+    }
+    
+    .hero-section {
+      background-image: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)), url('https://cdn.pixabay.com/photo/2017/09/16/19/21/salad-2756467_1280.jpg');
+      background-size: cover;
+      background-position: center;
+      height: 60vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    
+    .playfair {
+      font-family: 'Playfair Display', serif;
+    }
+    
+    .card-zoom:hover img {
+      transform: scale(1.05);
+      transition: transform 0.3s ease;
+    }
+    
+    .category-btn.active {
+      @apply bg-amber-500 text-white;
+    }
+    
+    .loading-spinner {
+      border-top-color: #f59e0b;
+      animation: spinner 0.6s linear infinite;
+    }
+    
+    @keyframes spinner {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    .cart-sidebar {
+      transform: translateX(100%);
+      transition: transform 0.3s ease-in-out;
+    }
+    
+    .cart-sidebar.open {
+      transform: translateX(0);
+    }
+    
+    .fade-in {
+      animation: fadeIn 0.3s ease-in;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    
+    .quantity-control {
+      width: 80px;
+    }
+  </style>
+</head>
+<body class="bg-gray-50">
+  <div x-data="menuApp()" x-init="fetchMenu()">
+    <!-- Hero Section -->
+    <div class="hero-section">
+      <div class="container mx-auto px-4">
+        <h1 class="text-5xl md:text-6xl font-bold text-white mb-4 playfair">El Sabor</h1>
+        <p class="text-xl text-white mb-8">Disfruta de nuestros exquisitos platos preparados con los mejores ingredientes</p>
+        <button 
+          @click="scrollToMenu()"
+          class="inline-block bg-amber-500 hover:bg-amber-600 text-white font-semibold px-8 py-3 rounded-lg transition duration-300">
+          Ver Menú
+        </button>
+      </div>
+    </div>
+
+    <!-- Menu Section -->
+    <div id="menu" class="container mx-auto px-4 py-16">
+      <!-- Category Navigation -->
+      <div class="flex flex-wrap justify-center mb-8">
+        <button 
+          @click="setCategory('all')" 
+          :class="{'bg-amber-500 text-white': selectedCategory === 'all', 'bg-white text-gray-800 hover:bg-gray-100': selectedCategory !== 'all'}" 
+          class="m-1 px-6 py-2 rounded-full shadow-md font-medium transition">
+          Todos
+        </button>
+        <button 
+          @click="setCategory('appetizers')" 
+          :class="{'bg-amber-500 text-white': selectedCategory === 'appetizers', 'bg-white text-gray-800 hover:bg-gray-100': selectedCategory !== 'appetizers'}" 
+          class="m-1 px-6 py-2 rounded-full shadow-md font-medium transition">
+          Entradas
+        </button>
+        <button 
+          @click="setCategory('main')" 
+          :class="{'bg-amber-500 text-white': selectedCategory === 'main', 'bg-white text-gray-800 hover:bg-gray-100': selectedCategory !== 'main'}" 
+          class="m-1 px-6 py-2 rounded-full shadow-md font-medium transition">
+          Platos Principales
+        </button>
+        <button 
+          @click="setCategory('desserts')" 
+          :class="{'bg-amber-500 text-white': selectedCategory === 'desserts', 'bg-white text-gray-800 hover:bg-gray-100': selectedCategory !== 'desserts'}" 
+          class="m-1 px-6 py-2 rounded-full shadow-md font-medium transition">
+          Postres
+        </button>
+      </div>
+
+      <!-- Search Bar -->
+      <div class="max-w-md mx-auto mb-10">
+        <div class="relative flex items-center">
+          <input 
+            type="text" 
+            x-model="searchQuery" 
+            placeholder="Buscar platos..." 
+            class="w-full pl-10 pr-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition">
+          <i class="fas fa-search absolute left-3 text-gray-400"></i>
+        </div>
+      </div>
+
+      <!-- Loading State -->
+      <div x-show="loading" class="flex justify-center my-12">
+        <div class="loading-spinner w-12 h-12 border-4 border-gray-200 rounded-full"></div>
+      </div>
+
+      <!-- Empty State -->
+      <div x-show="!loading && filteredMenu.length === 0" class="text-center py-12">
+        <i class="fas fa-utensils text-gray-300 text-5xl mb-4"></i>
+        <h3 class="text-xl font-semibold text-gray-700 mb-2">No se encontraron platos</h3>
+        <p class="text-gray-500">Intenta con otra búsqueda o categoría</p>
+      </div>
+
+      <!-- Menu Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <template x-for="dish in filteredMenu" :key="dish.id">
+          <div class="bg-white rounded-xl overflow-hidden shadow-lg hover:shadow-xl transition duration-300 card-zoom">
+            <div class="h-64 overflow-hidden">
+              <img :src="dish.image" :alt="dish.name" class="w-full h-full object-cover transition duration-300">
+            </div>
+            <div class="p-6">
+              <div class="flex justify-between items-start mb-2">
+                <h3 class="text-xl font-semibold playfair" x-text="dish.name"></h3>
+                <span class="text-lg font-bold text-amber-500" x-text="`$${dish.price.toFixed(2)}`"></span>
+              </div>
+              <p class="text-gray-600 mb-4" x-text="dish.description"></p>
+              <div class="flex justify-between items-center">
+                <button 
+                  @click="addToCart(dish)" 
+                  class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg transition flex items-center gap-2">
+                  <i class="fas fa-plus text-sm"></i>
+                  Añadir
+                </button>
+                <button 
+                  @click="toggleFavorite(dish.id)" 
+                  class="text-gray-400 hover:text-amber-500 transition">
+                  <i class="fas fa-heart text-xl" :class="{'text-red-500': isFavorite(dish.id)}"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- Cart Button -->
+    <button 
+      @click="toggleCart" 
+      class="fixed bottom-6 right-6 bg-amber-500 text-white w-16 h-16 rounded-full shadow-lg flex items-center justify-center hover:bg-amber-600 transition z-10">
+      <i class="fas fa-shopping-cart text-xl"></i>
+      <span 
+        x-show="cartCount > 0" 
+        x-text="cartCount" 
+        class="absolute -top-2 -right-2 bg-red-500 text-white text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center">
+      </span>
+    </button>
+
+    <!-- Cart Sidebar -->
+    <div 
+      class="fixed top-0 right-0 w-full md:w-96 h-full bg-white shadow-lg z-50 cart-sidebar overflow-y-auto"
+      :class="{'open': isCartOpen}">
+      <div class="p-6">
+        <div class="flex justify-between items-center mb-6">
+          <h2 class="text-2xl font-semibold playfair">Tu Pedido</h2>
+          <button @click="toggleCart" class="text-gray-400 hover:text-gray-600">
+            <i class="fas fa-times text-xl"></i>
+          </button>
+        </div>
+
+        <!-- Empty Cart State -->
+        <div x-show="cart.length === 0" class="text-center py-8">
+          <i class="fas fa-shopping-cart text-gray-300 text-5xl mb-4"></i>
+          <h3 class="text-xl font-semibold text-gray-700 mb-2">Tu carrito está vacío</h3>
+          <p class="text-gray-500 mb-6">¡Añade algunos platos deliciosos!</p>
+          <button @click="toggleCart" class="bg-amber-500 hover:bg-amber-600 text-white px-6 py-2 rounded-lg transition">
+            Ver Menú
+          </button>
+        </div>
+
+        <!-- Cart Items -->
+        <div x-show="cart.length > 0">
+          <div class="divide-y divide-gray-200">
+            <template x-for="(item, index) in cart" :key="index">
+              <div class="py-4 flex items-center gap-4">
+                <img :src="item.image" :alt="item.name" class="w-20 h-20 object-cover rounded-md">
+                <div class="flex-1">
+                  <h4 class="font-medium" x-text="item.name"></h4>
+                  <div class="text-amber-500 font-semibold" x-text="`$${(item.price * item.quantity).toFixed(2)}`"></div>
+                  
+                  <div class="flex items-center mt-2">
+                    <div class="flex border border-gray-300 rounded-md quantity-control">
+                      <button 
+                        @click="decreaseQuantity(index)" 
+                        class="px-2 py-1 text-gray-600 hover:bg-gray-100">-</button>
+                      <span class="px-2 py-1 text-center" x-text="item.quantity"></span>
+                      <button 
+                        @click="increaseQuantity(index)" 
+                        class="px-2 py-1 text-gray-600 hover:bg-gray-100">+</button>
+                    </div>
+                    <button 
+                      @click="removeFromCart(index)" 
+                      class="ml-3 text-red-500 hover:text-red-700">
+                      <i class="fas fa-trash-alt"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <!-- Cart Summary -->
+          <div class="border-t border-gray-200 mt-6 pt-4">
+            <div class="flex justify-between text-lg font-semibold">
+              <span>Total:</span>
+              <span x-text="`$${cartTotal.toFixed(2)}`"></span>
+            </div>
+            
+            <button 
+              @click="checkout" 
+              class="w-full bg-amber-500 hover:bg-amber-600 text-white font-semibold py-3 px-4 rounded-lg mt-6 transition flex items-center justify-center gap-2">
+              <i class="fas fa-check-circle"></i>
+              Finalizar Pedido
+            </button>
+            
+            <button 
+              @click="clearCart" 
+              class="w-full border border-gray-300 text-gray-700 font-medium py-2 px-4 rounded-lg mt-3 hover:bg-gray-50 transition">
+              Vaciar Carrito
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Checkout Success Modal -->
+    <div 
+      x-show="checkoutSuccess" 
+      class="fixed inset-0 flex items-center justify-center z-50 bg-black bg-opacity-50 fade-in"
+      x-transition>
+      <div class="bg-white rounded-lg p-8 max-w-md mx-4 text-center">
+        <i class="fas fa-check-circle text-green-500 text-5xl mb-4"></i>
+        <h3 class="text-2xl font-semibold mb-2">¡Pedido Completado!</h3>
+        <p class="text-gray-600 mb-6">Gracias por tu pedido. Esta es una versión prototipo, el proceso de pago se implementará más adelante.</p>
+        <button 
+          @click="closeCheckoutModal" 
+          class="bg-amber-500 hover:bg-amber-600 text-white font-semibold py-2 px-6 rounded-lg transition">
+          Continuar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script id="app-script">
+    function menuApp() {
+      return {
+        menu: [],
+        loading: true,
+        cart: [],
+        favorites: [],
+        selectedCategory: 'all',
+        searchQuery: '',
+        isCartOpen: false,
+        checkoutSuccess: false,
+        
+        scrollToMenu() {
+          const menuSection = document.getElementById('menu');
+          if (menuSection) {
+            menuSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        },
+        
+        async fetchMenu() {
+          this.loading = true;
+          
+          // Simulating API call with timeout
+          setTimeout(() => {
+            this.menu = [
+              {
+                id: 1,
+                name: "Carpaccio de Res",
+                description: "Finas láminas de res con rúcula, queso parmesano y aliño de limón",
+                price: 12.99,
+                category: "appetizers",
+                image: "https://images.unsplash.com/photo-1588168333986-5078d3ae3976?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NjkwMjR8MHwxfHNlYXJjaHwxfHxjYXJuZXxlbnwwfHx8fDE3NTQ1MzM2MDN8MA&ixlib=rb-4.1.0&q=80&w=1080"
+              },
+              {
+                id: 2,
+                name: "Tabla de Quesos",
+                description: "Selección de quesos artesanales con nueces y mermelada",
+                price: 18.50,
+                category: "appetizers",
+                image: "https://images.unsplash.com/photo-1606748822276-93117c7d2823?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NjkwMjR8MHwxfHNlYXJjaHw4fHxUYWJsYSUyMGRlJTIwUXVlc29zfGVufDB8fHx8MTc1NDUzMzYxOXww&ixlib=rb-4.1.0&q=80&w=1080"
+              },
+              {
+                id: 3,
+                name: "Risotto de Setas",
+                description: "Cremoso risotto con variedad de setas silvestres y trufa",
+                price: 16.99,
+                category: "main",
+                image: "https://cdn.pixabay.com/photo/2020/01/17/16/42/food-4773380_1280.jpg"
+              },
+              {
+                id: 4,
+                name: "Salmón a la Parrilla",
+                description: "Filete de salmón con salsa de cítricos y vegetales de temporada",
+                price: 22.50,
+                category: "main",
+                image: "https://cdn.pixabay.com/photo/2014/11/05/15/57/salmon-518032_1280.jpg"
+              },
+              {
+                id: 5,
+                name: "Filete Mignon",
+                description: "200g de filete con reducción de vino tinto y puré trufado",
+                price: 28.99,
+                category: "main",
+                image: "https://cdn.pixabay.com/photo/2018/09/14/11/12/food-3676796_1280.jpg"
+              },
+              {
+                id: 6,
+                name: "Tiramisú Casero",
+                description: "El clásico postre italiano con café y mascarpone",
+                price: 8.50,
+                category: "desserts",
+                image: "https://cdn.pixabay.com/photo/2017/03/19/18/22/italian-food-2157246_1280.jpg"
+              },
+              {
+                id: 7,
+                name: "Coulant de Chocolate",
+                description: "Bizcocho de chocolate con corazón fundido y helado de vainilla",
+                price: 9.99,
+                category: "desserts",
+                image: "https://images.unsplash.com/photo-1596213812143-ff89bd9ddecd?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NjkwMjR8MHwxfHNlYXJjaHw4fHxDb3VsYW50JTIwZGUlMjBDaG9jb2xhdGV8ZW58MHx8fHwxNzU0NTMzNjA4fDA&ixlib=rb-4.1.0&q=80&w=1080"
+              },
+              {
+                id: 8,
+                name: "Ensalada Mediterránea",
+                description: "Mix de lechugas con tomate, pepino, queso feta y aceitunas",
+                price: 10.50,
+                category: "appetizers",
+                image: "https://cdn.pixabay.com/photo/2016/09/15/19/24/salad-1672505_1280.jpg"
+              },
+              {
+                id: 9,
+                name: "Pasta al Pesto",
+                description: "Tallarines con salsa pesto casero, piñones y parmesano",
+                price: 14.99,
+                category: "main",
+                image: "https://cdn.pixabay.com/photo/2016/11/23/18/31/pasta-1854245_1280.jpg"
+              }
+            ];
+            this.loading = false;
+            
+            // Load cart and favorites from localStorage
+            this.loadFromLocalStorage();
+          }, 1500);
+        },
+        
+        get filteredMenu() {
+          return this.menu.filter(item => {
+            const matchesCategory = this.selectedCategory === 'all' || item.category === this.selectedCategory;
+            const matchesSearch = item.name.toLowerCase().includes(this.searchQuery.toLowerCase()) || 
+                                 item.description.toLowerCase().includes(this.searchQuery.toLowerCase());
+            return matchesCategory && matchesSearch;
+          });
+        },
+        
+        get cartCount() {
+          return this.cart.reduce((total, item) => total + item.quantity, 0);
+        },
+        
+        get cartTotal() {
+          return this.cart.reduce((total, item) => total + (item.price * item.quantity), 0);
+        },
+        
+        setCategory(category) {
+          this.selectedCategory = category;
+        },
+        
+        addToCart(dish) {
+          const existingItem = this.cart.find(item => item.id === dish.id);
+          
+          if (existingItem) {
+            existingItem.quantity++;
+          } else {
+            this.cart.push({
+              ...dish,
+              quantity: 1
+            });
+          }
+          
+          this.saveToLocalStorage();
+        },
+        
+        removeFromCart(index) {
+          this.cart.splice(index, 1);
+          this.saveToLocalStorage();
+        },
+        
+        increaseQuantity(index) {
+          this.cart[index].quantity++;
+          this.saveToLocalStorage();
+        },
+        
+        decreaseQuantity(index) {
+          if (this.cart[index].quantity > 1) {
+            this.cart[index].quantity--;
+          } else {
+            this.removeFromCart(index);
+          }
+          this.saveToLocalStorage();
+        },
+        
+        clearCart() {
+          this.cart = [];
+          this.saveToLocalStorage();
+        },
+        
+        toggleCart() {
+          this.isCartOpen = !this.isCartOpen;
+          
+          // If opening the cart, scroll back to top
+          if (this.isCartOpen) {
+            setTimeout(() => {
+              const sidebar = document.querySelector('.cart-sidebar');
+              if (sidebar) sidebar.scrollTop = 0;
+            }, 100);
+          }
+        },
+        
+        toggleFavorite(id) {
+          const index = this.favorites.indexOf(id);
+          
+          if (index === -1) {
+            this.favorites.push(id);
+          } else {
+            this.favorites.splice(index, 1);
+          }
+          
+          this.saveToLocalStorage();
+        },
+        
+        isFavorite(id) {
+          return this.favorites.includes(id);
+        },
+        
+        checkout() {
+          // In a real app, this would connect to a payment API
+          this.checkoutSuccess = true;
+          this.isCartOpen = false;
+          this.clearCart();
+        },
+        
+        closeCheckoutModal() {
+          this.checkoutSuccess = false;
+        },
+        
+        saveToLocalStorage() {
+          localStorage.setItem('restaurant-cart', JSON.stringify(this.cart));
+          localStorage.setItem('restaurant-favorites', JSON.stringify(this.favorites));
+        },
+        
+        loadFromLocalStorage() {
+          const savedCart = localStorage.getItem('restaurant-cart');
+          const savedFavorites = localStorage.getItem('restaurant-favorites');
+          
+          if (savedCart) this.cart = JSON.parse(savedCart);
+          if (savedFavorites) this.favorites = JSON.parse(savedFavorites);
+        }
+      }
+    }
+  </script>
+
+  <!-- Footer -->
+  <footer class="bg-gray-800 text-white py-12 mt-16">
+    <div class="container mx-auto px-4">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div>
+          <h3 class="text-xl font-bold mb-4 playfair">El Sabor</h3>
+          <p class="text-gray-300 mb-4">La mejor experiencia gastronómica a tu alcance. Comida preparada con ingredientes frescos y mucho amor.</p>
+          <div class="flex space-x-4">
+            <a href="javascript:void(0)" class="text-gray-300 hover:text-amber-500"><i class="fab fa-facebook-f"></i></a>
+            <a href="javascript:void(0)" class="text-gray-300 hover:text-amber-500"><i class="fab fa-instagram"></i></a>
+            <a href="javascript:void(0)" class="text-gray-300 hover:text-amber-500"><i class="fab fa-twitter"></i></a>
+          </div>
+        </div>
+        <div>
+          <h3 class="text-xl font-bold mb-4 playfair">Horario</h3>
+          <ul class="text-gray-300">
+            <li class="mb-2">Lunes - Jueves: 12:00 - 22:00</li>
+            <li class="mb-2">Viernes - Sábado: 12:00 - 23:00</li>
+            <li class="mb-2">Domingo: 12:00 - 21:00</li>
+          </ul>
+        </div>
+        <div>
+          <h3 class="text-xl font-bold mb-4 playfair">Contáctanos</h3>
+          <ul class="text-gray-300">
+            <li class="mb-2 flex items-center"><i class="fas fa-map-marker-alt mr-2 text-amber-500"></i> Calle Principal 123, Ciudad</li>
+            <li class="mb-2 flex items-center"><i class="fas fa-phone mr-2 text-amber-500"></i> +123 456 7890</li>
+            <li class="mb-2 flex items-center"><i class="fas fa-envelope mr-2 text-amber-500"></i> info@elsabor.com</li>
+          </ul>
+        </div>
+      </div>
+      <div class="border-t border-gray-700 mt-8 pt-6 text-center">
+        <p class="text-gray-400">© 2025 El Sabor. Todos los derechos reservados.</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
